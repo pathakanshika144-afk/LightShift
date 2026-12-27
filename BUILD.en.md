@@ -21,7 +21,9 @@ To build a separate copy for testing, choose a new output path.
 /bin/zsh ./构建.sh "$PWD/build/轻切.app"
 ```
 
-The script generates the app icon from an SVG, compiles for arm64 and x86_64, and combines both architectures into a universal binary. It enables App Sandbox and the hardened runtime, applies an ad hoc signature, and verifies both architectures. It removes only the temporary files it created during the build. Ad hoc signing does not provide a Developer ID signature or Apple notarization.
+The script generates the app icon from an SVG, compiles `本地化.swift` alongside the other sources for arm64 and x86_64, and combines both architectures into a universal binary. It copies the `.lproj` directories from `Resources` into the app’s `Contents/Resources` folder. It enables App Sandbox and the hardened runtime, applies an ad hoc signature, and verifies both architectures. It removes only the temporary files it created during the build. Ad hoc signing does not provide a Developer ID signature or Apple notarization.
+
+Starting with 2.4.0, LightShift matches your macOS preferred languages in order against Simplified Chinese, Traditional Chinese, and English. If none match, it uses English. Quit and reopen the app after changing your language preferences. The English display name is LightShift, and the filename in the commands stays `轻切.app`. Switching between ABC and Simplified Pinyin is independent of the interface language.
 
 ## Check the test build
 
@@ -33,9 +35,12 @@ codesign --verify --all-architectures --deep --strict --verbose=2 "$app"
 lipo -archs "$app/Contents/MacOS/LightShift"
 "$app/Contents/MacOS/LightShift" --self-test
 "$app/Contents/MacOS/LightShift" --status
+/bin/zsh ./Tests/语言检查.sh "$app"
 ```
 
 The self-test checks single Shift taps, the order and timing of shortcut key releases, scroll animation curves, event filtering, and the welcome dialog. The `--status` command reports only login item status and feature preferences. To check actual permissions, open the ⇧ menu while LightShift is running.
+
+The language test uses `--check-localization` to build the welcome window and menu in memory. It checks the app name, permission text, controls, preferred language order and English fallback without changing your Mac’s language or registering a login item.
 
 ## Verify the download
 

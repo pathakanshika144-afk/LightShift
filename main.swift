@@ -62,7 +62,7 @@ struct Tap {
 enum Language: String {
     case abc = "com.apple.keylayout.ABC"
     case pinyin = "com.apple.inputmethod.SCIM.ITABC"
-    var name: String { self == .abc ? "ABC" : "简体拼音" }
+    var name: String { self == .abc ? "ABC" : tr(.pinyin) }
     var other: Language { self == .abc ? .pinyin : .abc }
     static func current() -> Language? {
         guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
@@ -128,7 +128,7 @@ enum SystemShortcut {
         }
     }
     @MainActor static func check() {
-        guard let pair = events() else { preconditionFailure("无法构造系统快捷键") }
+        guard let pair = events() else { preconditionFailure(tr(.shortcutFailed)) }
         precondition(pair.map(\.type) == [.flagsChanged,.keyDown,.keyUp,.flagsChanged])
         precondition(pair.map(\.flags) == [.maskControl,.maskControl,.maskControl,[]])
         precondition(pair.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [59,49,49,59])
@@ -148,7 +148,7 @@ enum SystemShortcut {
         precondition(sent.count == 4 && sent[3].flags.isEmpty)
         let gap = sent[3].timestamp - sent[2].timestamp
         precondition(gap >= 20_000_000)
-        print("Shortcut checks 14 (no posting), release interval ms",Double(gap)/1e6,"Control-space reserved",reserved())
+        print(tr(.testShortcut),Double(gap)/1e6,tr(.reserved),localizedFlag(reserved()))
     }
 }
 
@@ -170,9 +170,9 @@ final class InputSwitch {
     var menuOpen = false
     var busy: Bool { pending != nil || shortcutPending }
     var method: String {
-        if compatibility { return "兼容切换 · 短暂移交焦点" }
-        if !CGPreflightPostEventAccess() { return "兼容切换 · 等待辅助功能授权" }
-        return SystemShortcut.reserved() ? "系统切换 · 保持窗口焦点" : "请启用系统 Control＋空格"
+        if compatibility { return tr(.compatFocus) }
+        if !CGPreflightPostEventAccess() { return tr(.compatPermission) }
+        return SystemShortcut.reserved() ? tr(.keepFocus) : tr(.enableHotkey)
     }
     private var front: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
     private var ownPID: pid_t { ProcessInfo.processInfo.processIdentifier }
@@ -182,7 +182,7 @@ final class InputSwitch {
         guard !IsSecureEventInputEnabled(), Language.current() == current,
               let origin = front, origin.isActive, origin.processIdentifier != ownPID,
               !origin.isTerminated, !origin.isHidden, origin.activationPolicy == .regular
-        else { completion("当前窗口请用 Win+空格"); return }
+        else { completion(tr(.useShortcut)); return }
         serial &+= 1
         let token = serial
         cancelledAt = nil
@@ -190,13 +190,13 @@ final class InputSwitch {
         if !compatibility && CGPreflightPostEventAccess() {
             let before = Sample.read()
             guard SystemShortcut.reserved(), let events = SystemShortcut.events() else {
-                completion("请检查系统的 Control＋空格快捷键")
+                completion(tr(.checkHotkey))
                 return
             }
             guard front?.processIdentifier == origin.processIdentifier, origin.isActive,
                   current == Language.current(), CGPreflightPostEventAccess(),
                   !IsSecureEventInputEnabled(), SystemShortcut.safe(before, Sample.read()) else {
-                completion("窗口或按键状态有变化，已跳过")
+                completion(tr(.stateChanged))
                 return
             }
             // 一次手势只发送一组，不重试，不转发打字内容，不切换应用。
@@ -209,11 +209,11 @@ final class InputSwitch {
             DispatchQueue.main.asyncAfter(deadline: .now()+0.67) { [weak self] in
                 guard let self, self.serial == token else { return }
                 guard self.front?.processIdentifier == origin.processIdentifier else {
-                    completion("窗口已变化，请核对输入源")
+                    completion(tr(.windowChanged))
                     return
                 }
-                completion(Language.current() == current.other ? "系统显示" + current.other.name :
-                           "切换未确认，可启用兼容切换")
+                completion(Language.current() == current.other ? tr(.systemReports, current.other.name) :
+                           tr(.tryCompat))
             }
             return
         }
@@ -231,9 +231,9 @@ final class InputSwitch {
         guard let request = pending,
               app.processIdentifier != request.origin.processIdentifier else { return }
         // 用户选了第三个应用，绝不把它切回原窗口。
-        cancel("已换窗口，取消切换")
+        cancel(tr(.cancelled))
     }
-    func cancel(_ message: String = "本次未切换，可用 Win+空格") {
+    func cancel(_ message: String = tr(.tryShortcut)) {
         guard let request = pending else { return }
         pending = nil
         cancelledAt = ProcessInfo.processInfo.systemUptime
@@ -258,7 +258,7 @@ final class InputSwitch {
             return
         }
         guard !origin.isTerminated, !origin.isHidden else {
-            cancel("原窗口已关闭或隐藏")
+            cancel(tr(.closed))
             return
         }
         returning = true
@@ -275,7 +275,7 @@ final class InputSwitch {
         let origin = request.origin
         guard NSApp.isActive, front?.processIdentifier == ownPID, !menuOpen,
               !origin.isTerminated, !origin.isHidden, !IsSecureEventInputEnabled() else {
-            cancel("窗口已变化，请核对输入源")
+            cancel(tr(.windowChanged))
             return
         }
         pending = nil
@@ -288,7 +288,7 @@ final class InputSwitch {
             if !self.menuOpen && NSApp.isActive && self.front?.processIdentifier == self.ownPID { NSApp.deactivate() }
             let restored = self.front?.processIdentifier == origin.processIdentifier
             request.completion(ok && returned && restored && Language.current() == request.target
-                ? "系统显示" + request.target.name : "切换未确认，可用 Win+空格")
+                ? tr(.systemReports, request.target.name) : tr(.notConfirmed))
         }
     }
 }
@@ -298,18 +298,18 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let input = InputSwitch()
     let wheel = Wheel()
     let menu = NSMenu()
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     var timer: DispatchSourceTimer?
     var tap = Tap()
     var first: Language?
     var foreground: pid_t?
     var paused = false
-    var result = "轻按左右任一 Shift 切换" { didSet { item.button?.toolTip = "轻切 · " + result } }
+    var result = tr(.tapHint) { didSet { item.button?.toolTip = tr(.tooltip, result) } }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         menu.delegate = self
         item.menu = menu
-        item.button?.toolTip = "轻切 · 轻按 Shift 切中英"
+        item.button?.toolTip = tr(.tooltip, tr(.tapTitle))
         refresh()
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.willSleepNotification,
@@ -379,7 +379,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func reset() { tap = Tap(); first = nil; foreground = nil }
     func refresh() {
         item.button?.title = paused ? "⇧ Ⅱ" : "⇧"
-        item.button?.setAccessibilityLabel(paused ? "轻切，Shift 已暂停" : "轻切，Shift 切换中英文")
+        item.button?.setAccessibilityLabel(paused ? tr(.axPaused) : tr(.axActive))
     }
     func startTimer() {
         guard timer == nil, !paused else { return }
@@ -405,7 +405,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     func performChange(_ current: Language) {
-        guard !IsSecureEventInputEnabled() else { result = "安全输入期间暂停切换"; return }
+        guard !IsSecureEventInputEnabled() else { result = tr(.secure); return }
         wheel.stopMotion()
         reset()
         input.begin(from: current) { [weak self] message in self?.result = message }
@@ -431,20 +431,20 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.target = self
             menu.addItem(entry)
         }
-        line("轻切   ·   " + (paused ? "已暂停" : "单按 Shift 切中英"))
-        line("系统输入源   " + (Language.current()?.name ?? "其他"))
+        line(tr(.tooltip, tr(paused ? .paused : .tapTitle)))
+        line(tr(.inputSource, Language.current()?.name ?? tr(.other)))
         line(input.method)
         line(result)
         menu.addItem(.separator())
-        line(paused ? "恢复 Shift 切换" : "暂停 Shift 切换", #selector(togglePause))
-        if let lang = Language.current() { line("切换到" + lang.other.name, #selector(manual)) }
+        line(paused ? tr(.resumeShift) : tr(.pauseShift), #selector(togglePause))
+        if let lang = Language.current() { line(tr(.switchTo, lang.other.name), #selector(manual)) }
         if CGPreflightPostEventAccess() {
-            line(input.compatibility ? "改用系统快捷键切换" : "改用兼容切换（可能闪屏）", #selector(toggleMethod))
+            line(input.compatibility ? tr(.useSystem) : tr(.useCompatibility), #selector(toggleMethod))
         }
         menu.addItem(.separator())
-        line("平滑滚动   ·   " + wheel.state)
-        line(wheel.running ? "暂停平滑滚动" : (wheel.enabled ? "检查滚动授权并连接…" : "开启平滑滚动"),#selector(controlWheel))
-        for (idx,title) in ["跟手   ·   105 毫秒","顺滑   ·   155 毫秒","柔和   ·   205 毫秒"].enumerated() {
+        line(tr(.scrollState, wheel.state))
+        line(wheel.running ? tr(.pauseScroll) : (wheel.enabled ? tr(.reconnect) : tr(.enableScroll)),#selector(controlWheel))
+        for (idx,title) in [tr(.quick),tr(.smooth),tr(.gentle)].enumerated() {
             let mode = NSMenuItem(title:title,action:#selector(chooseMode(_:)),keyEquivalent:"")
             mode.tag=idx
             mode.target=self
@@ -453,15 +453,15 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         line(loginText,#selector(startAtLogin))
-        line("使用说明与权限…", #selector(showGuide))
-        line("退出轻切", #selector(quit))
+        line(tr(.guide), #selector(showGuide))
+        line(tr(.quit), #selector(quit))
     }
     var loginText:String {
         switch SMAppService.mainApp.status {
-        case .enabled:return "登录时启动   ·   已开启"
-        case .requiresApproval:return "登录时启动   ·   待系统批准"
-        case .notRegistered:return "登录时启动   ·   已关闭"
-        default:return "登录时启动   ·   未注册"
+        case .enabled:return tr(.loginOn)
+        case .requiresApproval:return tr(.loginPending)
+        case .notRegistered:return tr(.loginOff)
+        default:return tr(.loginMissing)
         }
     }
     func configureLogin() {
@@ -472,7 +472,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if service.status == .enabled || service.status == .requiresApproval {
                 UserDefaults.standard.set(true,forKey:"loginConfigured")
             }
-        } catch { result = "登录项未注册，请在菜单重试" }
+        } catch { result = tr(.loginRetry) }
     }
     @objc func startAtLogin(){
         let service=SMAppService.mainApp
@@ -483,7 +483,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
             default:try service.register()
             }
             UserDefaults.standard.set(true,forKey:"loginConfigured")
-        } catch { result="请在系统设置中检查登录项" }
+        } catch { result=tr(.loginHelp) }
     }
     @objc func controlWheel() {
         if wheel.running {wheel.setEnabled(false)}
@@ -498,7 +498,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         input.compatibility.toggle()
         UserDefaults.standard.set(input.compatibility,forKey:"legacyFocus")
         reset()
-        result = "轻按左右任一 Shift 切换"
+        result = tr(.tapHint)
     }
     func applicationWillTerminate(_ note:Notification){wheel.disconnect();timer?.cancel()}
     @objc func togglePause() {
@@ -554,7 +554,7 @@ func checkTaps() {
         let changed = UInt32(i + 9)
         expect("activity \(type.rawValue)",[a,b,sample(36,true,1,changed),sample(72,false,2,changed)],0)
     }
-    print("Tap cases passed",passed)
+    print(tr(.testTaps),passed)
 }
 @MainActor
 func checkSystem() -> Bool {
@@ -562,20 +562,55 @@ func checkSystem() -> Bool {
     let state = CGEventSourceStateID.combinedSessionState
     let hasCounts = CGEventSource.counterForEventType(state,eventType:.keyDown) > 0 &&
                     CGEventSource.counterForEventType(state,eventType:.flagsChanged) > 0
-    print("Aggregate counts available",hasCounts,"stable",sample.ready,"secure",IsSecureEventInputEnabled())
+    print(tr(.testAvailable),localizedFlag(hasCounts),tr(.testStable),localizedFlag(sample.ready),tr(.testSecure),localizedFlag(IsSecureEventInputEnabled()))
     guard hasCounts, sample.ready, !sample.shift, !sample.blocked, !IsSecureEventInputEnabled(),
           let start = Language.current() else { return false }
-    print("System input source", start.name, "(read only, typing is tested separately)")
+    print(tr(.inputSource,start.name), tr(.testReadOnly))
     return true
 }
 
-if CommandLine.arguments.contains("--status") {
+// 在内存中生成欢迎页和菜单。无需显示界面、请求权限或变更登录项。
+@MainActor
+func checkLocalization() -> Bool {
+    let bundle = Bundle.main
+    guard let locale = bundle.preferredLocalizations.first,
+          let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+          let purpose = bundle.object(forInfoDictionaryKey: "NSAccessibilityUsageDescription") as? String,
+          !name.isEmpty, purpose.contains(name), purpose.contains("Control") else { return false }
+    for key in UIString.allCases {
+        let value = tr(key)
+        guard !value.isEmpty, value != key.rawValue else { return false }
+    }
+    let welcome = Welcome.makeAlert(firstLaunch: true)
+    let help = Welcome.makeAlert()
+    let ui = Switcher()
+    ui.menuNeedsUpdate(ui.menu)
+    let labels = ui.menu.items.map(\.title)
+    guard welcome.messageText.contains(name), welcome.informativeText.contains(name),
+          welcome.buttons.first?.title == tr(.openSettings),
+          (welcome.accessoryView as? NSButton)?.title == tr(.startAtLogin),
+          help.messageText.contains(name), help.buttons.last?.title == tr(.close),
+          labels.first?.contains(name) == true, labels.last == tr(.quit),
+          labels.contains(tr(.guide)), labels.contains(tr(.pauseShift)),
+          labels.contains(tr(.quick)), labels.contains(tr(.smooth)), labels.contains(tr(.gentle)),
+          !labels.contains(where: { $0.contains("%@") }) else { return false }
+    ui.paused = true
+    ui.menuNeedsUpdate(ui.menu)
+    guard ui.menu.items.contains(where: { $0.title == tr(.resumeShift) }) else { return false }
+    print([locale, name, welcome.messageText, tr(.openSettings), tr(.smooth), tr(.quit)].joined(separator: " | "))
+    return true
+}
+
+if CommandLine.arguments.contains("--check-localization") {
+    _ = NSApplication.shared
+    exit(checkLocalization() ? 0 : 1)
+} else if CommandLine.arguments.contains("--status") {
     _ = NSApplication.shared
     let svc=SMAppService.mainApp
-    print("Login enabled",svc.status == .enabled,"requires approval",svc.status == .requiresApproval)
-    print("Wheel preference", !UserDefaults.standard.bool(forKey:"wheelOff"))
-    print("Shift preference", InputSwitch().compatibility ? "兼容切换" : "优先系统快捷键")
-    print("独立命令行进程的权限与菜单栏进程可能不同。运行状态请查看 ⇧ 菜单。")
+    print(tr(.statusLogin), localizedFlag(svc.status == .enabled), tr(.statusPending), localizedFlag(svc.status == .requiresApproval))
+    print(tr(.statusWheel), localizedFlag(!UserDefaults.standard.bool(forKey:"wheelOff")))
+    print(tr(.statusShift), tr(InputSwitch().compatibility ? .statusCompat : .statusSystem))
+    print(tr(.statusNote))
     exit(0)
 } else if CommandLine.arguments.contains("--self-test") {
     checkTaps()
@@ -585,7 +620,7 @@ if CommandLine.arguments.contains("--status") {
     let initial = Welcome.makeAlert(firstLaunch:true)
     precondition(initial.buttons.count == 2 && (initial.accessoryView as? NSButton)?.state == .on)
     precondition(Welcome.makeAlert().accessoryView == nil)
-    print("Welcome checks 2")
+    print(tr(.testWelcome))
     SystemShortcut.check()
     exit(checkSystem() ? 0 : 1)
 } else {

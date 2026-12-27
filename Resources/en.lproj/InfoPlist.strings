@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "LightShift";
+"CFBundleName" = "LightShift";
+"NSAccessibilityUsageDescription" = "LightShift uses Accessibility access to smooth vertical mouse wheel scrolling and send Control+Space to switch input sources when you tap Shift or use the menu. It doesn’t read or record what you type.";

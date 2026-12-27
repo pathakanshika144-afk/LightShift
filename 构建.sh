@@ -9,7 +9,7 @@ if [[ -e "$output" || -L "$output" ]]; then
     exit 1
 fi
 mkdir -p "${output:h}"
-/usr/bin/plutil -lint Info.plist 轻切.entitlements
+/usr/bin/plutil -lint Info.plist 轻切.entitlements Resources/*.lproj/*.strings
 # 两套架构分别编译，临时目录只存放本次生成的中间文件。
 stage="$(/usr/bin/mktemp -d "${output:h}/.lightshift-build.XXXXXXXX")"
 trap '/bin/rm -rf -- "$stage"' EXIT
@@ -17,11 +17,18 @@ resources="$stage/轻切.app/Contents/Resources"
 macos="$stage/轻切.app/Contents/MacOS"
 /bin/mkdir -p "$resources" "$macos"
 /usr/bin/install -m 644 Info.plist "$stage/轻切.app/Contents/Info.plist"
+for language in en zh-Hans zh-Hant; do
+    target="$resources/$language.lproj"
+    /bin/mkdir "$target"
+    for table in InfoPlist Localizable; do
+        /usr/bin/install -m 644 "Resources/$language.lproj/$table.strings" "$target/$table.strings"
+    done
+done
 /usr/bin/swift Assets/图标.swift Assets/AppIcon.svg "$resources/LightShift.icns"
 for cpu in arm64 x86_64; do
     /usr/bin/swiftc -O -swift-version 6 -target "$cpu-apple-macos14.0" \
         -file-prefix-map "$PWD=." -debug-prefix-map "$PWD=." -module-name LightShift \
-        main.swift 平滑滚动.swift 欢迎.swift -o "$stage/$cpu"
+        main.swift 平滑滚动.swift 欢迎.swift 本地化.swift -o "$stage/$cpu"
 done
 /usr/bin/lipo -create "$stage/arm64" "$stage/x86_64" -output "$macos/LightShift"
 for cpu in arm64 x86_64; do

@@ -61,7 +61,7 @@ func checkFilter(){
     }
     down.setIntegerValueField(.scrollWheelEventMomentumPhase,value:1)
     precondition(wheelDistance(down)==nil)
-    print("Filter checks 10")
+    print(tr(.testFilter))
 }
 func checkWheel() {
     var cases=0
@@ -89,7 +89,7 @@ func checkWheel() {
     m.add(49,now:3)
     m.clear()
     precondition(m.step(4)==0)
-    print("Motion checks",cases+3)
+    print(tr(.testMotion),cases+3)
 }
 // 只有鼠标垂直滚轮通过此过滤器。回调在主 RunLoop 执行，不订阅键盘事件。
 @MainActor
@@ -113,11 +113,11 @@ final class Wheel: NSObject {
     let durations = [0.105,0.155,0.205]
     var running:Bool { port.map{ CGEvent.tapIsEnabled(tap:$0) } ?? false }
     var state:String {
-        if !enabled {return "已暂停"}
-        if !CGPreflightPostEventAccess() {return "待授权"}
-        guard running else { return "等待连接" }
-        if sentExtraFrame { return "已开启 · 已发出多帧" }
-        return observedWheel ? "已开启 · 等待分帧" : "已开启 · 等待滚轮"
+        if !enabled {return tr(.paused)}
+        if !CGPreflightPostEventAccess() {return tr(.needsAccess)}
+        guard running else { return tr(.waiting) }
+        if sentExtraFrame { return tr(.framesSent) }
+        return observedWheel ? tr(.framesWaiting) : tr(.wheelWaiting)
     }
     func preference(_ choice:Int) {
         guard durations.indices.contains(choice) else{return}

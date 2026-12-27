@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "轻切";
+"CFBundleName" = "轻切";
+"NSAccessibilityUsageDescription" = "轻切使用「辅助功能」权限让鼠标滚轮上下滚动更平滑。单按 Shift 或从菜单切换输入法时，轻切会发送 Control＋空格。轻切不会读取或记录你输入的文字。";

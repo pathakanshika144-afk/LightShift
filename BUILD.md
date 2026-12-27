@@ -21,7 +21,9 @@ open "$HOME/Applications/轻切.app"
 /bin/zsh ./构建.sh "$PWD/build/轻切.app"
 ```
 
-脚本从 SVG 生成应用图标，分别编译 arm64 和 x86_64，合并后启用沙盒与强化运行时，使用临时签名并检查两套架构。它只清理本次构建创建的中间文件。临时签名不等同于 Developer ID 签名或 Apple 公证。
+脚本从 SVG 生成应用图标，将 `本地化.swift` 与其他源文件一起编译为 arm64 和 x86_64 两套架构，并将 `Resources` 下的 `.lproj` 语言目录复制到应用包的 `Contents/Resources`。合并两套架构后，脚本启用沙盒与强化运行时，使用临时签名并检查两套架构。它只清理本次构建创建的中间文件。临时签名不等同于 Developer ID 签名或 Apple 公证。
+
+从 2.4.0 起，应用按 macOS 的首选语言顺序匹配简体中文、繁体中文和英文，没有匹配时默认显示英文。更改语言偏好后，请退出并重新打开应用。英文界面下显示名为 LightShift，命令里的文件名仍是 `轻切.app`。界面语言与 ABC、简体拼音之间的输入源切换相互独立。
 
 ## 检查副本
 
@@ -33,9 +35,12 @@ codesign --verify --all-architectures --deep --strict --verbose=2 "$app"
 lipo -archs "$app/Contents/MacOS/LightShift"
 "$app/Contents/MacOS/LightShift" --self-test
 "$app/Contents/MacOS/LightShift" --status
+/bin/zsh ./Tests/语言检查.sh "$app"
 ```
 
 自检覆盖 Shift 单按、快捷键的松开顺序和间隔、滚动曲线、事件过滤以及首次使用提示。命令行状态只报告登录项与功能偏好。请通过正在运行的 ⇧ 菜单确认实际权限。
+
+语言测试通过 `--check-localization` 在内存中创建欢迎窗口和菜单，检查应用名称、权限提示、控件文案、首选语言顺序和默认英文显示。测试不会更改 Mac 的系统语言，也不会注册登录项。
 
 ## 验证下载包
 
