@@ -319,11 +319,41 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NotificationCenter.default.addObserver(self,selector:#selector(contextChanged(_:)),
                    name:NSApplication.didChangeScreenParametersNotification,object:nil)
-        startTimer()
-        configureLogin()
         let firstLaunch = !UserDefaults.standard.bool(forKey:"wheelSetup")
+        if firstLaunch {
+            DispatchQueue.main.async { [weak self] in self?.showHelp(firstLaunch: true) }
+        } else {
+            configureLogin()
+            startTimer()
+            wheel.connect(ask: CommandLine.arguments.contains("--setup"))
+        }
+    }
+    @objc func showGuide() {
+        DispatchQueue.main.async { [weak self] in self?.showHelp(firstLaunch: false) }
+    }
+    private func showHelp(firstLaunch: Bool) {
+        reset()
+        timer?.cancel()
+        timer = nil
+        wheel.stopMotion()
+        let choice = Welcome.present(firstLaunch: firstLaunch)
+        if firstLaunch {
+            if choice.login { configureLogin() }
+            else { UserDefaults.standard.set(true, forKey: "loginConfigured") }
+        }
         UserDefaults.standard.set(true,forKey:"wheelSetup")
-        wheel.connect(ask: firstLaunch || CommandLine.arguments.contains("--setup"))
+        startTimer()
+        if choice.settings {
+            if wheel.enabled { wheel.connect(ask:true) }
+            else if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }
+            openAccessSettings()
+        } else if firstLaunch { wheel.connect() }
+        if NSApp.isActive { NSApp.deactivate() }
+    }
+    private func openAccessSettings() {
+        if let u = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(u)
+        }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         item.button?.performClick(nil)
@@ -423,6 +453,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         line(loginText,#selector(startAtLogin))
+        line("使用说明与权限…", #selector(showGuide))
         line("退出轻切", #selector(quit))
     }
     var loginText:String {
@@ -459,11 +490,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if !wheel.enabled { wheel.setEnabled(true) }
         else {
             wheel.connect(ask:true)
-            if !CGPreflightPostEventAccess() {
-                if let u=URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                    NSWorkspace.shared.open(u)
-                }
-            }
+            if !CGPreflightPostEventAccess() { openAccessSettings() }
         }
     }
     @objc func chooseMode(_ entry:NSMenuItem) { wheel.preference(entry.tag) }
@@ -555,6 +582,10 @@ if CommandLine.arguments.contains("--status") {
     checkWheel()
     checkFilter()
     _ = NSApplication.shared
+    let initial = Welcome.makeAlert(firstLaunch:true)
+    precondition(initial.buttons.count == 2 && (initial.accessoryView as? NSButton)?.state == .on)
+    precondition(Welcome.makeAlert().accessoryView == nil)
+    print("Welcome checks 2")
     SystemShortcut.check()
     exit(checkSystem() ? 0 : 1)
 } else {

@@ -1,17 +1,34 @@
 #!/bin/zsh
 set -eu -o pipefail
-umask 077
-cd "${0:A:h}"
+umask 022
 output="${1:-$HOME/Applications/轻切.app}"
+output="${output:a}"
+cd "${0:A:h}"
 if [[ -e "$output" || -L "$output" ]]; then
     print -u2 "目标已存在，未覆盖。可传入新的应用完整路径。"
     exit 1
 fi
+mkdir -p "${output:h}"
 /usr/bin/plutil -lint Info.plist 轻切.entitlements
-/usr/bin/swiftc -typecheck -swift-version 6 -target arm64-apple-macos14.0 main.swift 平滑滚动.swift
-mkdir "$output" "$output/Contents" "$output/Contents/MacOS"
-/usr/bin/install -m 600 Info.plist "$output/Contents/Info.plist"
-/usr/bin/swiftc -O -swift-version 6 -target arm64-apple-macos14.0 main.swift 平滑滚动.swift -o "$output/Contents/MacOS/LightShift"
-/usr/bin/codesign --sign - --options runtime --timestamp=none --entitlements 轻切.entitlements "$output"
-/usr/bin/codesign --verify --deep --strict --verbose=2 "$output"
+# 两套架构分别编译，临时目录只存放本次生成的中间文件。
+stage="$(/usr/bin/mktemp -d "${output:h}/.lightshift-build.XXXXXXXX")"
+trap '/bin/rm -rf -- "$stage"' EXIT
+resources="$stage/轻切.app/Contents/Resources"
+macos="$stage/轻切.app/Contents/MacOS"
+/bin/mkdir -p "$resources" "$macos"
+/usr/bin/install -m 644 Info.plist "$stage/轻切.app/Contents/Info.plist"
+/usr/bin/swift Assets/图标.swift Assets/AppIcon.svg "$resources/LightShift.icns"
+for cpu in arm64 x86_64; do
+    /usr/bin/swiftc -O -swift-version 6 -target "$cpu-apple-macos14.0" \
+        -file-prefix-map "$PWD=." -debug-prefix-map "$PWD=." -module-name LightShift \
+        main.swift 平滑滚动.swift 欢迎.swift -o "$stage/$cpu"
+done
+/usr/bin/lipo -create "$stage/arm64" "$stage/x86_64" -output "$macos/LightShift"
+for cpu in arm64 x86_64; do
+    /usr/bin/lipo "$macos/LightShift" -verify_arch "$cpu"
+done
+/usr/bin/codesign --force --sign - --options runtime --timestamp=none --entitlements 轻切.entitlements "$stage/轻切.app"
+/usr/bin/codesign --verify --all-architectures --deep --strict --verbose=2 "$stage/轻切.app"
+/bin/mv -n "$stage/轻切.app" "$output"
+[[ ! -e "$stage/轻切.app" ]] || { print -u2 "目标已存在，未覆盖。"; exit 1; }
 echo "已构建 $output"

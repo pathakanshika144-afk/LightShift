@@ -13,4 +13,7 @@ xcuserdata/
 *.pem
 *.key
 *.mobileprovision
-键鼠设置与安全检查.txt
+*.zip
+*.dmg
+*.sha256
+*.local
