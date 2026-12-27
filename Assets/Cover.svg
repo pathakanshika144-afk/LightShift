@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 376" width="1440" height="376" role="img" aria-labelledby="title">
-  <title id="title">轻切 LightShift · 换了 Mac，省下再买一套键盘鼠标的钱。</title>
+  <title id="title">轻切 LightShift · 打算买妙控键盘和鼠标？这 1,278 元可以省。</title>
   <defs>
     <linearGradient id="night" x1="0" y1=".6" x2="1" y2=".2">
       <stop stop-color="#0D173A"/><stop offset=".55" stop-color="#162768"/><stop offset="1" stop-color="#365AF2"/>
@@ -22,8 +22,9 @@
       <text x="81" y="93" fill="#C6D6FF" font-size="34" font-weight="600">轻切 LightShift</text>
       <rect x="345" y="56" width="98" height="48" rx="24" fill="#7FF3DC"/>
       <text x="394" y="90" text-anchor="middle" fill="#0D2148" font-size="27" font-weight="700">免费</text>
-      <text x="78" y="195" fill="#FFFFFF" font-size="65" font-weight="700">换了 Mac，</text>
-      <text x="78" y="285" fill="#7FF3DC" font-size="55" font-weight="700">省下再买一套键盘鼠标的钱。</text>
+      <text x="78" y="177" fill="#FFFFFF" font-size="47" font-weight="600">打算买妙控键盘和鼠标？</text>
+      <text x="77" y="270" fill="#7FF3DC" font-size="73" font-weight="700">这 1,278 元可以省。</text>
+      <text x="81" y="325" fill="#D4DEFF" font-size="27" font-weight="500">苹果中国大陆官网 · 键盘 ¥729 ＋ 鼠标 ¥549</text>
     </g>
     <g transform="rotate(-10 1046 185)">
       <rect x="903" y="116" width="276" height="195" rx="43" fill="#0B1D71" opacity=".62"/>

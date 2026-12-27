@@ -1,5 +1,7 @@
 # 从源码构建轻切
 
+**简体中文** · [English](BUILD.en.md)
+
 普通使用者可以直接[下载 Mac 通用版](https://github.com/pathakanshika144-afk/LightShift/releases/latest/download/LightShift-macOS.zip)。以下步骤供希望检查源码或自行编译的用户使用。
 
 ## 编译

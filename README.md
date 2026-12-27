@@ -1,10 +1,21 @@
-![轻切 LightShift · 换了 Mac，省下再买一套键盘鼠标的钱。](Assets/Cover.svg)
+**简体中文** · [English](README.en.md)
+
+![轻切 LightShift · 打算买妙控键盘和鼠标？这 1,278 元可以省。](Assets/Cover.svg)
 
 # 轻切 LightShift
 
 Mac 刚到手，购物车里又多了一套键盘鼠标？
 
-**先别下单。** 如果原来的键盘鼠标能正常连上 Mac，只是按 Shift 切不了中文、滚轮一拨页面就跳，装个免费的轻切就能解决这两个问题。
+如果手里的键盘鼠标能连上 Mac，只是按 Shift 切不了中文、滚轮一拨页面就跳，**先试试免费的轻切**。原来的键盘单按 Shift 就能切中英，普通鼠标也能平滑滚动。
+
+| 怎么选 | 要花多少钱 |
+| :--- | ---: |
+| [妙控键盘（USB-C，中文拼音）](https://www.apple.com.cn/shop/product/mxcl3ch/a) | ¥729 |
+| [妙控鼠标（USB-C，白色）](https://www.apple.com.cn/shop/product/mxk53ch/a) | ¥549 |
+| **买齐这两件** | **¥1,278** |
+| **接着用原来的键盘鼠标，装上轻切** | **¥0** |
+
+按 2026 年 12 月 27 日苹果中国大陆官网标价，原本准备买这套、现在决定沿用旧键鼠，就能省下 **1,278 元**。如果只打算换鼠标，能省的是 **549 元**。
 
 **[免费下载轻切 · Mac 通用版](https://github.com/pathakanshika144-afk/LightShift/releases/latest/download/LightShift-macOS.zip)**　[安装方法](#怎么装)　[版本说明与校验值](https://github.com/pathakanshika144-afk/LightShift/releases/latest)
 
@@ -40,7 +51,7 @@ Mac 刚到手，购物车里又多了一套键盘鼠标？
 
 **更新后，权限开着却没生效？** 退出轻切，在「系统设置 → 隐私与安全性 → 辅助功能」里移除旧的轻切条目，点「＋」添加刚安装的版本，再打开轻切。
 
-**键鼠连不上 Mac，轻切能帮忙吗？** 轻切只负责切中英和平滑滚动。它无法修复蓝牙断连、接收器故障或滚轮损坏，也不会交换 Ctrl 和 Command 的位置。
+**哪些问题靠软件解决不了？** 轻切没法修复蓝牙断连、接收器故障或滚轮损坏，也不能让普通鼠标支持妙控鼠标的多点触控手势。它不会交换 Ctrl 和 Command 的位置。
 
 ## 会看到我打的字吗？
 
