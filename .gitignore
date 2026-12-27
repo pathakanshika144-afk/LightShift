@@ -1,0 +1,16 @@
+.DS_Store
+*.app/
+*.dSYM/
+.build/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.log
+.env
+.env.*
+*.p12
+*.pem
+*.key
+*.mobileprovision
+键鼠设置与安全检查.txt
