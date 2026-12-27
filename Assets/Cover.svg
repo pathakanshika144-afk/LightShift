@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 376" width="1440" height="376" role="img" aria-labelledby="title">
-  <title id="title">轻切 LightShift · 换了 Mac，键盘鼠标不用换。</title>
+  <title id="title">轻切 LightShift · 换了 Mac，省下再买一套键盘鼠标的钱。</title>
   <defs>
     <linearGradient id="night" x1="0" y1=".6" x2="1" y2=".2">
       <stop stop-color="#0D173A"/><stop offset=".55" stop-color="#162768"/><stop offset="1" stop-color="#365AF2"/>
@@ -13,15 +13,17 @@
   <g clip-path="url(#frame)">
     <rect width="1440" height="376" fill="url(#night)"/>
     <g fill="none" stroke-linecap="round">
-      <path d="M665 396C974 89 1178 561 1508 16" stroke="#85A1FF" stroke-width="96" opacity=".12"/>
-      <path d="M650 337C908 51 1160 501 1460 -20M640 297C873 33 1124 428 1450 -61M675 409C900 155 1214 571 1514 45" stroke="#A5C9FF" stroke-width="2" opacity=".25"/>
-      <path d="M892 114L797 130M865 156L735 177" stroke="#A0AFFF" stroke-width="10" opacity=".52"/>
+      <path d="M758 420C974 89 1178 561 1508 16" stroke="#85A1FF" stroke-width="96" opacity=".12"/>
+      <path d="M790 337C908 51 1160 501 1460 -20M785 297C873 33 1124 428 1450 -61M725 409C900 155 1214 571 1514 45" stroke="#A5C9FF" stroke-width="2" opacity=".25"/>
+      <path d="M892 114L825 125M869 155L806 165" stroke="#A0AFFF" stroke-width="10" opacity=".52"/>
       <path d="M877 197L828 206" stroke="#76F9E1" stroke-width="10"/>
     </g>
     <g font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif">
-      <text x="92" y="178" fill="white" font-weight="700" font-size="96">轻切</text>
-      <text x="324" y="174" fill="#7FF3DC" font-weight="600" font-size="65" letter-spacing="-2">LightShift</text>
-      <text x="96" y="263" fill="#DCE8FF" font-size="41" font-weight="500">换了 Mac，键盘鼠标不用换。</text>
+      <text x="81" y="93" fill="#C6D6FF" font-size="34" font-weight="600">轻切 LightShift</text>
+      <rect x="345" y="56" width="98" height="48" rx="24" fill="#7FF3DC"/>
+      <text x="394" y="90" text-anchor="middle" fill="#0D2148" font-size="27" font-weight="700">免费</text>
+      <text x="78" y="195" fill="#FFFFFF" font-size="65" font-weight="700">换了 Mac，</text>
+      <text x="78" y="285" fill="#7FF3DC" font-size="55" font-weight="700">省下再买一套键盘鼠标的钱。</text>
     </g>
     <g transform="rotate(-10 1046 185)">
       <rect x="903" y="116" width="276" height="195" rx="43" fill="#0B1D71" opacity=".62"/>
