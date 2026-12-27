@@ -11,6 +11,7 @@ check_language() {
         print -u2 "Interface check failed for $1"
         return 1
     }
+    actual="${actual##*$'\n'}"
     [[ "$actual" == "$2" ]] || {
         print -u2 "Unexpected language for $1: $actual"
         return 1
@@ -18,9 +19,9 @@ check_language() {
     print -r -- "$1 → ${actual%% |*}"
 }
 
-en='en | LightShift | Welcome to LightShift | Open Accessibility Settings | Smooth   ·   155 ms | Quit LightShift'
-hans='zh-Hans | 轻切 | 欢迎使用轻切 | 前往辅助功能 | 顺滑   ·   155 毫秒 | 退出轻切'
-hant='zh-Hant | 輕切 | 歡迎使用輕切 | 前往輔助使用 | 順暢   ·   155 毫秒 | 結束輕切'
+en='en | LightShift | Keep your keyboard and mouse | Open Accessibility Settings | Smooth   ·   155 ms | Quit LightShift'
+hans='zh-Hans | 轻切 | 用惯的键盘鼠标，接着用 | 前往辅助功能 | 顺滑   ·   155 毫秒 | 退出轻切'
+hant='zh-Hant | 輕切 | 習慣的鍵盤滑鼠，繼續用 | 前往輔助使用 | 順暢   ·   155 毫秒 | 結束輕切'
 check_language '(en-US)' "$en"
 check_language '(zh-Hans)' "$hans"
 check_language '(zh-CN)' "$hans"

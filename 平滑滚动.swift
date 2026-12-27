@@ -1,20 +1,54 @@
 import AppKit
 import Carbon
 import QuartzCore
+
+private enum WheelAxis {
+    case vertical, horizontal
+
+    // 开始时和每一帧都检查修饰键，松开 Shift 就停止横滚。
+    func accepts(_ flags: CGEventFlags) -> Bool {
+        flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn]).isEmpty
+            && flags.contains(.maskShift) == (self == .horizontal)
+    }
+
+    func pixel(_ distance: Int, source: CGEventSource?) -> CGEvent? {
+        let amount = Int32(clamping: distance)
+        guard let e = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
+                              wheel1: self == .vertical ? amount : 0,
+                              wheel2: self == .horizontal ? amount : 0, wheel3: 0) else { return nil }
+        // 横向位移已经放到第二轴，避免应用按 Shift 再换一次轴。
+        e.flags = []
+        return e
+    }
+
+    func replaceFirstFrame(_ original: CGEvent, with pixel: CGEvent) {
+        if self == .horizontal { original.flags.remove(.maskShift) }
+        original.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        // 两轴同时覆盖，防止原事件上残留另一轴的行数或小数位移。
+        for field: CGEventField in [.scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1,
+                                    .scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventDeltaAxis2,
+                                    .scrollWheelEventPointDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2] {
+            original.setIntegerValueField(field, value: pixel.getIntegerValueField(field))
+        }
+    }
+}
+
 // 每次刻度为一段独立的减速曲线。用累计差值取整，避免小位移被舍掉。
-struct Ease {
+private struct Ease {
     struct Burst {
         let start: Double
         let delta: Int
         var sent = 0
     }
     var time = 0.155
+    private(set) var axis = WheelAxis.vertical
     private var queue: [Burst] = []
     var active: Bool { !queue.isEmpty }
     mutating func clear() { queue.removeAll(keepingCapacity: true) }
-    mutating func add(_ distance: Int, now: Double) {
+    mutating func add(_ distance: Int, now: Double, axis: WheelAxis = .vertical) {
         if distance == 0 { return }
-        if let old = queue.last, (old.delta > 0) != (distance > 0) { clear() }
+        if let old = queue.last, self.axis != axis || (old.delta > 0) != (distance > 0) { clear() }
+        self.axis = axis
         if queue.count >= 40 { queue.removeFirst() }
         queue.append(Burst(start: now, delta: distance))
     }
@@ -32,36 +66,91 @@ struct Ease {
     }
 }
 
-// 单独识别物理滚轮的纵向刻度。其余事件不做重写。
-func wheelDistance(_ event: CGEvent) -> Int? {
-    let ignore:CGEventFlags = [.maskControl,.maskAlternate,.maskShift,.maskCommand,.maskSecondaryFn]
-    guard event.type == .scrollWheel, event.flags.intersection(ignore).isEmpty else { return nil }
-    let passThrough:[CGEventField] = [.scrollWheelEventIsContinuous,.scrollWheelEventScrollPhase,
-        .scrollWheelEventMomentumPhase,.scrollWheelEventPointDeltaAxis2,.scrollWheelEventDeltaAxis2,
-        .scrollWheelEventFixedPtDeltaAxis2,.scrollWheelEventPointDeltaAxis3,.scrollWheelEventDeltaAxis3]
-    guard passThrough.allSatisfy({event.getIntegerValueField($0)==0}) else { return nil }
-    let points=event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
-    let lines=event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
-    guard points != 0 || lines != 0 else { return nil }
-    let amount = points == 0 ? lines : points
-    let magnitude = points == 0 ? min(lines.magnitude, 4)*30 : points.magnitude
-    return (amount > 0 ? 1 : -1) * Int(max(40,min(magnitude,130)))
+// 仅接管单轴的滚轮刻度。连续滚动、惯性、触控手势和其他快捷键保持原样。
+private struct WheelStep: Equatable {
+    let axis: WheelAxis
+    let distance: Int
+    static let speeds = [0.65, 1.0, 1.5]
+
+    init?(_ event: CGEvent, speedIndex: Int = 1, reversed: Bool = false, horizontal: Bool = true) {
+        guard event.type == .scrollWheel else { return nil }
+        let shifted = event.flags.contains(.maskShift)
+        axis = shifted ? .horizontal : .vertical
+        guard (!shifted || horizontal), axis.accepts(event.flags) else { return nil }
+        func read(_ field: CGEventField) -> Int64 { event.getIntegerValueField(field) }
+        guard read(.scrollWheelEventIsContinuous) == 0, read(.scrollWheelEventScrollPhase) == 0,
+              read(.scrollWheelEventMomentumPhase) == 0, read(.scrollWheelEventPointDeltaAxis3) == 0,
+              read(.scrollWheelEventDeltaAxis3) == 0, read(.scrollWheelEventFixedPtDeltaAxis3) == 0
+        else { return nil }
+
+        // 有的驱动在 Shift 按下时已将刻度发到第二轴，有的仍发到第一轴。
+        let hasY = read(.scrollWheelEventPointDeltaAxis1) != 0 || read(.scrollWheelEventDeltaAxis1) != 0
+            || read(.scrollWheelEventFixedPtDeltaAxis1) != 0
+        let hasX = read(.scrollWheelEventPointDeltaAxis2) != 0 || read(.scrollWheelEventDeltaAxis2) != 0
+            || read(.scrollWheelEventFixedPtDeltaAxis2) != 0
+        guard hasX != hasY, !hasX || shifted else { return nil }
+        let points = read(hasX ? .scrollWheelEventPointDeltaAxis2 : .scrollWheelEventPointDeltaAxis1)
+        let lines = read(hasX ? .scrollWheelEventDeltaAxis2 : .scrollWheelEventDeltaAxis1)
+        let amount = points == 0 ? lines : points
+        guard amount != 0 else { return nil }
+        let magnitude = points == 0 ? min(lines.magnitude, 4) * 30 : points.magnitude
+        let base = Double(max(40, min(magnitude, 130)))
+        let factor = Self.speeds.indices.contains(speedIndex) ? Self.speeds[speedIndex] : 1.0
+        distance = ((amount > 0) != reversed ? 1 : -1) * Int((base * factor).rounded())
+    }
 }
-func checkFilter(){
-    func make(_ n:Int32,_ h:Int32=0,_ unit:CGScrollEventUnit = .line)->CGEvent {
-        CGEvent(scrollWheelEvent2Source:nil,units:unit,wheelCount:2,wheel1:n,wheel2:h,wheel3:0)!
+func checkFilter() {
+    var cases = 0
+    func expect(_ ok: Bool) {
+        precondition(ok)
+        cases += 1
     }
-    let up=make(1), down=make(-1)
-    up.flags=[]; down.flags=[]
-    precondition((wheelDistance(up) ?? 0)>0 && (wheelDistance(down) ?? 0)<0)
-    precondition(wheelDistance(make(1,1))==nil && wheelDistance(make(1,0,.pixel))==nil)
-    for flag:CGEventFlags in [.maskControl,.maskAlternate,.maskShift,.maskCommand,.maskSecondaryFn] {
-        up.flags=flag
-        precondition(wheelDistance(up)==nil)
+    func make(_ y: Int32, _ x: Int32 = 0, _ flags: CGEventFlags = []) -> CGEvent {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+                            wheel1: y, wheel2: x, wheel3: 0)!
+        event.flags = flags
+        return event
     }
-    down.setIntegerValueField(.scrollWheelEventMomentumPhase,value:1)
-    precondition(wheelDistance(down)==nil)
-    print(tr(.testFilter))
+    expect(WheelStep(make(0)) == nil)
+    expect(WheelStep(make(0, 1)) == nil)
+    for flags: CGEventFlags in [[], .maskShift] {
+        expect(WheelStep(make(1, 1, flags)) == nil)
+        for blocked: CGEventFlags in [.maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn] {
+            expect(WheelStep(make(1, 0, flags.union(blocked))) == nil)
+        }
+        for phase: CGEventField in [.scrollWheelEventMomentumPhase, .scrollWheelEventScrollPhase] {
+            let event = make(1, 0, flags)
+            event.setIntegerValueField(phase, value: 1)
+            expect(WheelStep(event) == nil)
+        }
+        let precise = WheelAxis.vertical.pixel(4, source: nil)!
+        precise.flags = flags
+        expect(WheelStep(precise, reversed: true) == nil)
+    }
+    for sign: Int32 in [-1, 1] {
+        let plain = make(sign)
+        let base = WheelStep(plain)!
+        expect(base.axis == .vertical && base.distance * Int(sign) > 0)
+        expect(WheelStep(plain, reversed: true)?.distance == -base.distance)
+        expect(WheelStep(plain, speedIndex: 99) == base)
+        let slow = WheelStep(plain, speedIndex: 0)!
+        let fast = WheelStep(plain, speedIndex: 2)!
+        expect(abs(slow.distance) < abs(base.distance) && abs(base.distance) < abs(fast.distance))
+        for event in [make(sign, 0, .maskShift), make(0, sign, .maskShift)] {
+            expect(WheelStep(event, horizontal: false) == nil)
+            let step = WheelStep(event)!
+            expect(step.axis == .horizontal && step.distance == base.distance)
+            expect(WheelStep(event, speedIndex: 2, reversed: true)?.distance == -fast.distance)
+            let pixel = step.axis.pixel(Int(sign) * 4, source: nil)!
+            step.axis.replaceFirstFrame(event, with: pixel)
+            expect(!event.flags.contains(.maskShift) && WheelStep(event) == nil)
+            expect(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2) == Int64(sign) * 4
+                   && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == 0
+                   && event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 0
+                   && event.getIntegerValueField(.scrollWheelEventFixedPtDeltaAxis1) == 0)
+        }
+    }
+    print(tr(.testFilter, String(cases)))
 }
 func checkWheel() {
     var cases=0
@@ -89,9 +178,20 @@ func checkWheel() {
     m.add(49,now:3)
     m.clear()
     precondition(m.step(4)==0)
-    print(tr(.testMotion),cases+3)
+    m.add(40, now: 5)
+    m.add(70, now: 5.01, axis: .horizontal)
+    precondition(m.axis == .horizontal && m.step(5.5) == 70)
+    m.add(-45, now: 6, axis: .horizontal)
+    m.add(-30, now: 6.01, axis: .vertical)
+    precondition(m.axis == .vertical && m.step(6.5) == -30)
+    m.add(80, now: 7, axis: .horizontal)
+    m.add(-36, now: 7.01, axis: .horizontal)
+    precondition(m.step(7.5) == -36)
+    precondition(!WheelAxis.horizontal.accepts([]) && WheelAxis.horizontal.accepts(.maskShift))
+    precondition(!WheelAxis.vertical.accepts(.maskShift) && WheelAxis.vertical.accepts([]))
+    print(tr(.testMotion), cases + 8)
 }
-// 只有鼠标垂直滚轮通过此过滤器。回调在主 RunLoop 执行，不订阅键盘事件。
+// 回调在主 RunLoop 执行，只订阅滚轮事件。
 @MainActor
 final class Wheel: NSObject {
     private var port: CFMachPort?
@@ -110,6 +210,12 @@ final class Wheel: NSObject {
     private var observedWheel = false
     var enabled = !UserDefaults.standard.bool(forKey:"wheelOff")
     var durationIndex = UserDefaults.standard.object(forKey:"durationIndex") as? Int ?? 1
+    private(set) var speedIndex: Int = {
+        let index = UserDefaults.standard.object(forKey: "wheelSpeedIndex") as? Int ?? 1
+        return WheelStep.speeds.indices.contains(index) ? index : 1
+    }()
+    private(set) var reversed = UserDefaults.standard.bool(forKey: "wheelReversed")
+    private(set) var horizontal = !UserDefaults.standard.bool(forKey: "wheelHorizontalOff")
     let durations = [0.105,0.155,0.205]
     var running:Bool { port.map{ CGEvent.tapIsEnabled(tap:$0) } ?? false }
     var state:String {
@@ -124,6 +230,22 @@ final class Wheel: NSObject {
         stopMotion()
         durationIndex=choice
         UserDefaults.standard.set(choice,forKey:"durationIndex")
+    }
+    func setSpeed(_ index: Int) {
+        guard WheelStep.speeds.indices.contains(index) else { return }
+        stopMotion()
+        speedIndex = index
+        UserDefaults.standard.set(index, forKey: "wheelSpeedIndex")
+    }
+    func setReversed(_ value: Bool) {
+        stopMotion()
+        reversed = value
+        UserDefaults.standard.set(value, forKey: "wheelReversed")
+    }
+    func setHorizontal(_ value: Bool) {
+        stopMotion()
+        horizontal = value
+        UserDefaults.standard.set(!value, forKey: "wheelHorizontalOff")
     }
     func setEnabled(_ on:Bool) {
         enabled=on
@@ -214,10 +336,12 @@ final class Wheel: NSObject {
         }
         guard type == .scrollWheel,event.getIntegerValueField(.eventSourceUserData) != mark,
               event.getIntegerValueField(.eventSourceUnixProcessID) != ownPID else {return}
-        guard enabled, let display, let pixels=wheelDistance(event),
+        guard enabled, let display,
+              let step = WheelStep(event, speedIndex: speedIndex, reversed: reversed, horizontal: horizontal),
               !IsSecureEventInputEnabled(), CGPreflightPostEventAccess() else {
             stopMotion();return
         }
+        let pixels = step.distance
         let stamp=CACurrentMediaTime()
         if !display.isPaused && stamp-lastTime>0.11 {
             stopMotion()
@@ -225,29 +349,27 @@ final class Wheel: NSObject {
             return
         }
         if display.isPaused { lastTime=stamp }
-        buttons=interactions()
-        if motion.active && (hypot(event.location.x-anchor.x,event.location.y-anchor.y)>28) { motion.clear() }
+        let currentButtons = interactions()
+        if motion.active && (buttons != currentButtons || hypot(event.location.x-anchor.x,event.location.y-anchor.y)>28) {
+            motion.clear()
+        }
+        buttons=currentButtons
         anchor=event.location
         let now=CACurrentMediaTime()
         let mode=durations.indices.contains(durationIndex) ? durationIndex : 1
         motion.time=durations[mode]
         // 首帧直接交还原有事件的最小位移，余下部分才分帧。
         let first = (pixels>0 ? 1 : -1)*max(1,Int((abs(Double(pixels))*0.10).rounded()))
-        guard let immediate=pixelEvent(first) else {stopMotion();return}
+        guard let immediate=step.axis.pixel(first, source: source) else {stopMotion();return}
         if display.isPaused {sentExtraFrame=false}
         observedWheel=true
-        event.setIntegerValueField(.scrollWheelEventIsContinuous,value:1)
-        for field:CGEventField in [.scrollWheelEventDeltaAxis1,.scrollWheelEventPointDeltaAxis1,.scrollWheelEventFixedPtDeltaAxis1] {
-            event.setIntegerValueField(field,value:immediate.getIntegerValueField(field))
-        }
+        step.axis.replaceFirstFrame(event, with: immediate)
         event.setIntegerValueField(.eventSourceUserData,value:mark)
-        motion.add(pixels-first,now:now)
+        motion.add(pixels-first, now:now, axis:step.axis)
         display.isPaused=false
     }
     private func pixelEvent(_ distance:Int)->CGEvent? {
-        guard let source,let event=CGEvent(scrollWheelEvent2Source:source,units:.pixel,wheelCount:1,
-                    wheel1:Int32(clamping:distance),wheel2:0,wheel3:0) else {return nil}
-        event.flags=[]
+        guard let source, let event = motion.axis.pixel(distance, source: source) else { return nil }
         event.location=anchor
         event.setIntegerValueField(.eventSourceUserData,value:mark)
         return event
@@ -255,6 +377,7 @@ final class Wheel: NSObject {
     @objc private func frame(_ clock:CADisplayLink) {
         let now=CACurrentMediaTime()
         guard enabled, motion.active, now-lastTime<0.11, interactions()==buttons,
+              motion.axis.accepts(CGEventSource.flagsState(.combinedSessionState)),
               running, !IsSecureEventInputEnabled() else {stopMotion();return}
         let mouse=NSEvent.mouseLocation
         let y=(NSScreen.screens.first?.frame.maxY ?? 0)-mouse.y

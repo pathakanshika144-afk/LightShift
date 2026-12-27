@@ -297,6 +297,9 @@ final class InputSwitch {
 final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let input = InputSwitch()
     let wheel = Wheel()
+    let gestures = MouseGestures()
+    private var keyboardGuide: KeyboardGuide?
+    private var mouseSettings: MouseSettings?
     let menu = NSMenu()
     lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     var timer: DispatchSourceTimer?
@@ -307,6 +310,17 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var result = tr(.tapHint) { didSet { item.button?.toolTip = tr(.tooltip, result) } }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        gestures.onNotice = { [weak self] text in self?.result = text }
+        gestures.canBegin = { [weak self] in
+            guard let self, !self.input.menuOpen, !self.input.busy else { return false }
+            for window in [self.mouseSettings?.window, self.keyboardGuide?.window].compactMap({ $0 }) {
+                if window.isVisible, window.frame.contains(NSEvent.mouseLocation),
+                   NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber {
+                    return false
+                }
+            }
+            return true
+        }
         menu.delegate = self
         item.menu = menu
         item.button?.toolTip = tr(.tooltip, tr(.tapTitle))
@@ -319,6 +333,8 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NotificationCenter.default.addObserver(self,selector:#selector(contextChanged(_:)),
                    name:NSApplication.didChangeScreenParametersNotification,object:nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsClosing(_:)),
+                                               name: NSWindow.willCloseNotification, object: nil)
         let firstLaunch = !UserDefaults.standard.bool(forKey:"wheelSetup")
         if firstLaunch {
             DispatchQueue.main.async { [weak self] in self?.showHelp(firstLaunch: true) }
@@ -326,6 +342,17 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
             configureLogin()
             startTimer()
             wheel.connect(ask: CommandLine.arguments.contains("--setup"))
+            gestures.connect()
+        }
+    }
+    @objc private func settingsClosing(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              window === keyboardGuide?.window || window === mouseSettings?.window else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, NSApp.isActive, !self.input.menuOpen, NSApp.modalWindow == nil,
+                  self.keyboardGuide?.window?.isVisible != true,
+                  self.mouseSettings?.window?.isVisible != true else { return }
+            NSApp.deactivate()
         }
     }
     @objc func showGuide() {
@@ -348,6 +375,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }
             openAccessSettings()
         } else if firstLaunch { wheel.connect() }
+        gestures.connect()
         if NSApp.isActive { NSApp.deactivate() }
     }
     private func openAccessSettings() {
@@ -363,10 +391,12 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func contextChanged(_ note: Notification) {
         reset()
         wheel.stopMotion()
+        gestures.cancel()
         if note.name == NSWorkspace.willSleepNotification || note.name == NSWorkspace.screensDidSleepNotification
             || note.name == NSWorkspace.sessionDidResignActiveNotification { input.cancel() }
         if note.name == NSWorkspace.didWakeNotification || note.name == NSApplication.didChangeScreenParametersNotification {
             wheel.reconnect()
+            gestures.connect()
             return
         }
         if note.name == NSWorkspace.didActivateApplicationNotification {
@@ -374,6 +404,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 input.changed(to: app)
             }
             if wheel.enabled && !wheel.running && CGPreflightPostEventAccess() { wheel.connect() }
+            gestures.connect()
         }
     }
     func reset() { tap = Tap(); first = nil; foreground = nil }
@@ -390,7 +421,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         source.resume()
     }
     func tick() {
-        guard !input.busy else { return }
+        guard !input.busy, !NSApp.isActive else { reset(); return }
         switch tap.step(Sample.read()) {
         case .begin:
             first = Language.current()
@@ -412,6 +443,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func menuWillOpen(_ menu: NSMenu) {
         input.menuOpen = true
+        gestures.cancel()
         input.cancel()
         wheel.stopMotion()
         reset()
@@ -426,12 +458,16 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func line(_ label: String, _ action: Selector? = nil) {
+        func line(_ label: String, _ action: Selector? = nil, _ symbol: String? = nil) {
             let entry = NSMenuItem(title: label, action: action, keyEquivalent: "")
             entry.target = self
+            if let symbol { entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
             menu.addItem(entry)
         }
         line(tr(.tooltip, tr(paused ? .paused : .tapTitle)))
+        line(tr(.mouseSettings), #selector(showMouseSettings), "computermouse")
+        line(tr(.keyboardGuide), #selector(showKeyboardGuide), "keyboard")
+        menu.addItem(.separator())
         line(tr(.inputSource, Language.current()?.name ?? tr(.other)))
         line(input.method)
         line(result)
@@ -443,6 +479,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         line(tr(.scrollState, wheel.state))
+        if gestures.enabled && !gestures.running { line(tr(.gestureWaiting)) }
         line(wheel.running ? tr(.pauseScroll) : (wheel.enabled ? tr(.reconnect) : tr(.enableScroll)),#selector(controlWheel))
         for (idx,title) in [tr(.quick),tr(.smooth),tr(.gentle)].enumerated() {
             let mode = NSMenuItem(title:title,action:#selector(chooseMode(_:)),keyEquivalent:"")
@@ -492,6 +529,16 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
             wheel.connect(ask:true)
             if !CGPreflightPostEventAccess() { openAccessSettings() }
         }
+        gestures.connect()
+    }
+    @objc func showKeyboardGuide() {
+        if keyboardGuide == nil { keyboardGuide = KeyboardGuide() }
+        keyboardGuide?.present()
+    }
+    @objc func showMouseSettings() {
+        if mouseSettings == nil { mouseSettings = MouseSettings(wheel: wheel, gestures: gestures) }
+        gestures.connect()
+        mouseSettings?.present()
     }
     @objc func chooseMode(_ entry:NSMenuItem) { wheel.preference(entry.tag) }
     @objc func toggleMethod() {
@@ -500,7 +547,7 @@ final class Switcher: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reset()
         result = tr(.tapHint)
     }
-    func applicationWillTerminate(_ note:Notification){wheel.disconnect();timer?.cancel()}
+    func applicationWillTerminate(_ note:Notification){gestures.disconnect();wheel.disconnect();timer?.cancel()}
     @objc func togglePause() {
         paused.toggle()
         reset()
@@ -586,17 +633,20 @@ func checkLocalization() -> Bool {
     let ui = Switcher()
     ui.menuNeedsUpdate(ui.menu)
     let labels = ui.menu.items.map(\.title)
-    guard welcome.messageText.contains(name), welcome.informativeText.contains(name),
+    guard welcome.messageText == tr(.welcomeTitle), welcome.informativeText.contains(name),
           welcome.buttons.first?.title == tr(.openSettings),
           (welcome.accessoryView as? NSButton)?.title == tr(.startAtLogin),
           help.messageText.contains(name), help.buttons.last?.title == tr(.close),
           labels.first?.contains(name) == true, labels.last == tr(.quit),
           labels.contains(tr(.guide)), labels.contains(tr(.pauseShift)),
+          labels.contains(tr(.mouseSettings)), labels.contains(tr(.keyboardGuide)),
           labels.contains(tr(.quick)), labels.contains(tr(.smooth)), labels.contains(tr(.gentle)),
           !labels.contains(where: { $0.contains("%@") }) else { return false }
     ui.paused = true
     ui.menuNeedsUpdate(ui.menu)
     guard ui.menu.items.contains(where: { $0.title == tr(.resumeShift) }) else { return false }
+    KeyboardGuide.check()
+    MouseSettings.check(wheel: ui.wheel, gestures: ui.gestures)
     print([locale, name, welcome.messageText, tr(.openSettings), tr(.smooth), tr(.quit)].joined(separator: " | "))
     return true
 }
@@ -622,6 +672,9 @@ if CommandLine.arguments.contains("--check-localization") {
     precondition(Welcome.makeAlert().accessoryView == nil)
     print(tr(.testWelcome))
     SystemShortcut.check()
+    MouseGestures.check()
+    KeyboardGuide.check()
+    MouseSettings.check(wheel: Wheel(), gestures: MouseGestures())
     exit(checkSystem() ? 0 : 1)
 } else {
     let app = NSApplication.shared

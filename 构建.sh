@@ -20,7 +20,7 @@ macos="$stage/轻切.app/Contents/MacOS"
 for language in en zh-Hans zh-Hant; do
     target="$resources/$language.lproj"
     /bin/mkdir "$target"
-    for table in InfoPlist Localizable; do
+    for table in InfoPlist Localizable Keyboard Mouse; do
         /usr/bin/install -m 644 "Resources/$language.lproj/$table.strings" "$target/$table.strings"
     done
 done
@@ -28,7 +28,7 @@ done
 for cpu in arm64 x86_64; do
     /usr/bin/swiftc -O -swift-version 6 -target "$cpu-apple-macos14.0" \
         -file-prefix-map "$PWD=." -debug-prefix-map "$PWD=." -module-name LightShift \
-        main.swift 平滑滚动.swift 欢迎.swift 本地化.swift -o "$stage/$cpu"
+        main.swift 平滑滚动.swift 欢迎.swift 本地化.swift 鼠标手势.swift 鼠标设置.swift 键盘助手.swift -o "$stage/$cpu"
 done
 /usr/bin/lipo -create "$stage/arm64" "$stage/x86_64" -output "$macos/LightShift"
 for cpu in arm64 x86_64; do

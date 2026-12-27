@@ -19,14 +19,14 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.4.0</string>
+	<string>2.5.0</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>LightShift uses Accessibility access to smooth vertical mouse wheel scrolling and send Control+Space to switch input sources when you tap Shift or use the menu. It doesn’t read or record what you type.</string>
+	<string>LightShift uses Accessibility for smooth scrolling and Control + Space to switch input sources. Optional middle-button drags use Control + Arrow keys to switch desktops or show windows. LightShift never records what you type.</string>
 </dict>
 </plist>

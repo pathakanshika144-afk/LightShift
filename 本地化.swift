@@ -78,6 +78,11 @@ enum UIString: String, CaseIterable {
     case testStable
     case testSecure
     case testReadOnly
+    case gestureUnavailable
+    case mouseSettings
+    case keyboardGuide
+    case testGestures
+    case gestureWaiting
 }
 
 func tr(_ key: UIString) -> String {

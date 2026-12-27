@@ -40,6 +40,8 @@ lipo -archs "$app/Contents/MacOS/LightShift"
 
 The self-test checks single Shift taps, the order and timing of shortcut key releases, scroll animation curves, event filtering, and the welcome dialog. The `--status` command reports only login item status and feature preferences. To check actual permissions, open the ⇧ menu while LightShift is running.
 
+The 2.5 checks also cover wheel speed, horizontal scrolling, gesture thresholds and cancellation, simulated Ctrl key states, and both settings windows. Gestures are off by default. The checks don’t exercise a physical mouse, switch desktops, or verify live Accessibility permission.
+
 The language test uses `--check-localization` to build the welcome window and menu in memory. It checks the app name, permission text, controls, preferred language order and English fallback without changing your Mac’s language or registering a login item.
 
 ## Verify the download

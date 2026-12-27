@@ -1,3 +1,3 @@
 "CFBundleDisplayName" = "輕切";
 "CFBundleName" = "輕切";
-"NSAccessibilityUsageDescription" = "輕切使用「輔助使用」權限，讓滑鼠滾輪上下捲動更順暢。單按 Shift 或從選單切換輸入法時，輕切會送出 Control＋空白鍵。輕切不會讀取或記錄你輸入的文字。";
+"NSAccessibilityUsageDescription" = "輕切透過輔助使用讓滾輪平滑捲動，並以 Control＋空白鍵切換輸入方式。開啟中鍵手勢後，輕切會辨識中鍵拖移，用 Control＋方向鍵切換桌面或顯示視窗。輕切不會記錄你輸入的文字。";
